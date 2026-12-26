@@ -10,12 +10,18 @@ No player account is required. Installed games remain playable offline. A first 
 
 | Game | Availability |
 | --- | --- |
-| The Village | English demo for Windows x64 |
 | Kepler | Coming soon. You can already add it to your library. |
+| The Village | English demo for Windows x64 |
+
+## My Library
+
+Discover and My Library list games A–Z. Select a game in the sidebar for its description, install or play controls and latest dated update. Choose **All notes** for that game’s full in-app history. The launcher remembers the last game you selected on this PC.
+
+The Village includes four screenshots and a 15-second French teaser. Select a thumbnail to open the viewer. Use the arrow keys to browse, Space to pause or resume the teaser and Esc to close. The gallery works offline.
 
 ## Patch notes
 
-Open **Patch notes** for the newest updates first. Choose **The Village**, **Kepler** or **Launcher** to filter them. The Patch notes link beside each release date opens that game’s history. Dates use the publication time from GitHub in your local time zone.
+Open **Patch notes** for the newest updates first. Choose **Kepler**, **The Village** or **Launcher** to filter them. The Patch notes link beside each release date opens that game’s history. Dates use the publication time from GitHub in your local time zone.
 
 The launcher shows five releases at a time and saves up to 20 per product for offline reading. [Browse the full release archive](https://github.com/Night-Shift-Bros/Launcher/releases) for earlier versions.
 
@@ -24,6 +30,8 @@ The launcher shows five releases at a time and saves up to 20 per product for of
 Players only need the installer. Publishers use the repository's [PowerShell release tool](Publish.ps1) with GitHub CLI on Windows and write access to this repository. Open a terminal in a trusted checkout of the catalog branch. Keep game builds and signing keys outside the checkout.
 
 For Kepler, run `.\Publish.ps1 -Game kepler -Setup` once. Send only the printed public key to Floveet through the agreed private Issue. Wait for key approval before your first release. Your private key is protected by Windows on this PC.
+
+The first release enables installation and displays the dated notes on the game's library page. For the page itself, send the studio an approved English summary, genre, landscape screenshots and an optional MP4 teaser through the private handoff. These ship in a launcher update for offline use. You can publish a game build before the media is ready.
 
 Before each release, run `git pull --ff-only origin catalog`. Create a UTF-8 `notes.md` or `notes.txt` outside the checkout. Start with a short heading, then list player-facing changes with a dash per line. Use up to 1,600 bytes and 18 lines. Leave the date and version to the publisher.
 
