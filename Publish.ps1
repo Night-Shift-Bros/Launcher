@@ -4,7 +4,7 @@ param(
  [Parameter(Mandatory)][ValidateSet('kepler','the-village','launcher')][string]$Game,
  [switch]$Setup, [string]$Version, [string]$Zip, [string]$Exe,
  [string]$ApproveKeplerKey, [string]$Stage, [switch]$Placeholder,
- [string]$Installer
+ [string]$Installer, [string]$NotesFile, [switch]$Backfill, [string]$PublishedUtc
 )
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
@@ -86,9 +86,14 @@ function Save-Catalog([string]$name,[string]$value,$old){
   $enc=[Convert]::ToBase64String($utf8.GetBytes($value))
   $who=(Invoke-GitHubChecked api user)|ConvertFrom-Json
   $noReply="$($who.id)+$($who.login)@users.noreply.github.com"
-  $guard=@('-f',"author[name]=$($who.login)",'-f',"author[email]=$noReply",'-f',"committer[name]=$($who.login)",'-f',"committer[email]=$noReply")
-  if($old.sha){$guard+=@('-f',"sha=$($old.sha)")}
-  $null=Invoke-GitHubChecked api --method PUT "repos/$repo/contents/$name" -f 'branch=catalog' -f "message=Publish $name $Version" -f "content=$enc" @guard
+  $actor=@{name=$who.login;email=$noReply}
+  $request=@{author=$actor;committer=$actor;branch='catalog';message="Publish $name $Version";content=$enc}
+  if($old.sha){$request.sha=$old.sha}
+  $tmp=[IO.Path]::GetTempFileName()
+  try{
+   [IO.File]::WriteAllText($tmp,($request|ConvertTo-Json -Compress -Depth 5),$utf8)
+   $null=Invoke-GitHubChecked api --method PUT "repos/$repo/contents/$name" --input $tmp
+  }finally{[IO.File]::Delete($tmp)}
  }
  if((Read-Catalog $name).text -cne $value){throw 'Catalog entry did not match. Check before retrying.'}
  Write-Output "Verified $name"
@@ -110,6 +115,51 @@ function Assert-GameZip([string]$file){
   if(!$found){throw 'Executable not found. Use its exact path relative to the ZIP root.'}
  }finally{$z.Dispose()}
 }
+function Read-PatchNotes {
+ if(!$NotesFile){throw 'Supply -NotesFile with approved public release notes in UTF-8.'}
+ $notesPath=(Get-Item -LiteralPath $NotesFile).FullName
+ if([IO.Path]::GetExtension($notesPath) -notin @('.txt','.md')){throw 'Use a .txt or .md notes file.'}
+ $plain=[IO.File]::ReadAllText($notesPath,[Text.UTF8Encoding]::new($false,$true)).Replace([string][char]13,'').Trim()
+ if(!$plain -or $utf8.GetByteCount($plain) -gt 1600 -or $plain -match '[\x00-\x08\x0b\x0c\x0e-\x1f]|@(everyone|here)|discord(app)?\.com/api/.+webhooks|-----BEGIN .*PRIVATE KEY|github_pat_|gh[pousr]_' -or ($plain -split '\n').Count -gt 18){throw 'Use 1 to 1600 UTF-8 bytes and up to 18 lines of public patch notes.'}
+ return $plain
+}
+function Get-PublicationTime([string]$tag){
+ if($localMode){
+  if(!$PublishedUtc){return [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')}
+  $stamp=$PublishedUtc
+ }else{
+  $stamp=Invoke-GitHubChecked release view $tag -R $repo --json publishedAt --jq '.publishedAt'
+ }
+ if($stamp -notmatch '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$'){throw 'GitHub publication time unavailable.'}
+ return [DateTimeOffset]::Parse($stamp).UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ssZ')
+}
+function Get-StudioHistory($oldEntry,[string]$stamp){
+ $rows=@([ordered]@{version=$Version;publishedAt=$stamp;notes=$notes})
+ if($oldEntry.history){
+  foreach($prior in $oldEntry.history){
+   if($rows.Count -ge 20){break}
+   if($prior.version -eq $Version){continue}
+   $when=[DateTimeOffset]$prior.publishedAt
+   $rows+=[ordered]@{version=$prior.version;publishedAt=$when.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ssZ');notes=$prior.notes}
+  }
+ }
+ return $rows
+}
+function Set-ReleaseText([string]$tag,[switch]$Create){
+ $tmp=[IO.Path]::GetTempFileName()
+ try{
+  [IO.File]::WriteAllText($tmp,$notes,$utf8)
+  if($Create){
+   $null=Invoke-GitHubChecked release create $tag -R $repo --target catalog --draft --title "$Game $Version" --notes-file $tmp --latest=false
+  }else{
+   $null=Invoke-GitHubChecked release edit $tag -R $repo --notes-file $tmp
+  }
+ }finally{[IO.File]::Delete($tmp)}
+}
+function Assert-ReleaseText([string]$tag){
+ $actual=$utf8.GetString([Convert]::FromBase64String((Invoke-GitHubChecked release view $tag -R $repo --json body --jq '.body | @base64')))
+ if($actual.Replace([string][char]13,'').Trim() -cne $notes){throw 'GitHub notes differ. Check the release before retrying.'}
+}
 function Publish-Binaries([string]$tag,[array]$files){
  if($localMode){
   $dest=Join-Path $Stage $tag
@@ -124,8 +174,9 @@ function Publish-Binaries([string]$tag,[array]$files){
  $list=(Invoke-GitHubChecked release list -R $repo --limit 100 --json 'tagName,isDraft')|ConvertFrom-Json
  $existing=$list|Where-Object tagName -eq $tag
  if(!$existing){
-  $null=Invoke-GitHubChecked release create $tag -R $repo --target catalog --draft --title "$Game $Version" --notes "Windows x64 | Night Shift Bros" --latest=false
+  Set-ReleaseText $tag -Create
  }
+ Assert-ReleaseText $tag
  $release=(Invoke-GitHubChecked release view $tag -R $repo --json 'assets,isDraft')|ConvertFrom-Json
  foreach($f in $files){
   $a=$release.assets|Where-Object name -eq $f.Name
@@ -175,6 +226,31 @@ try{
   return
  }
  if($Version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$' -or [version]$Version -le [version]'0.0.0'){throw 'Expected a version like 1.0.0.'}
+ if(!$localMode -and $PublishedUtc){throw 'Only local tests may override the publication time.'}
+ $notes=Read-PatchNotes
+ $before=$null
+ if($old.text){
+  try{$before=Read-Entry $old.text $pub}catch{
+   $before=Read-Entry $old.text $root
+   if($Game -ne 'kepler' -or $before.version -ne '0.0.0'){throw 'Unexpected signer.'}
+  }
+  if($before.id -ne $Game){throw 'Wrong product.'}
+ }
+ if($Backfill){
+  if(!$before -or $before.version -ne $Version -or $before.history -or $Version -eq '0.0.0'){throw 'Backfill is only for the existing release without notes.'}
+  $tag="$Game-v$Version"
+  if(!$localMode){
+   $live=(Invoke-GitHubChecked release view $tag -R $repo --json 'body,assets,isDraft')|ConvertFrom-Json
+   $match=$live.assets | Where-Object name -eq $before.asset
+   if($live.isDraft -or !$match -or $match.digest -ne ('sha256:'+$before.sha256)){throw 'Release mismatch. No backfill.'}
+   if($live.body.Trim() -eq 'Windows x64 | Night Shift Bros'){Set-ReleaseText $tag}
+   Assert-ReleaseText $tag
+  }
+  $date=Get-PublicationTime $tag
+  $before | Add-Member -NotePropertyName history -NotePropertyValue @(Get-StudioHistory $null $date)
+  Save-Catalog "$Game.json" (Protect-Entry $before) $old
+  return
+ }
  $file=Get-Item -LiteralPath $Zip
  if($file.Length -ge 2GB -or $file.Name -notmatch '^[a-zA-Z0-9][a-zA-Z0-9._-]+$'){throw 'Expected a safe file name and less than 2 GiB.'}
  $tag="$Game-v$Version"
@@ -193,19 +269,18 @@ try{
   Assert-GameZip $file.FullName
   $entry['exe']=$Exe
  }
- $value=Protect-Entry $entry
- if($old.text){
-  try{$before=Read-Entry $old.text $pub}catch{
-   $before=Read-Entry $old.text $root
-   if($Game -ne 'kepler' -or $before.version -ne '0.0.0'){throw 'Unexpected signer.'}
+ if($before -and [version]$before.version -ge [version]$Version){
+  if($before.version -eq $Version -and $before.sha256 -eq $sha -and $before.asset -ceq $file.Name -and
+     $before.exe -ceq $entry.exe -and $before.setupSha256 -eq $entry.setupSha256 -and $before.feed -ceq $entry.feed -and
+     $before.history -and $before.history[0].notes -ceq $notes){
+   Write-Output 'Already published and unchanged.';return
   }
-  if($before.id -ne $Game){throw 'Wrong product.'}
-  if([version]$before.version -ge [version]$Version){
-   if($value -ceq $old.text){Write-Output 'Already published and unchanged.';return}
-   throw 'Use a new, higher version.'
-  }
+  throw 'Use a new, higher version.'
  }
  Publish-Binaries $tag $files
+ $entry['history']=@(Get-StudioHistory $before (Get-PublicationTime $tag))
+ $value=Protect-Entry $entry
+ if($utf8.GetByteCount($value) -gt 131072){throw 'Catalog too large.'}
  Save-Catalog "$Game.json" $value $old
 }finally{$key.Dispose()}
 

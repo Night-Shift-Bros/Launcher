@@ -13,20 +13,36 @@ No player account is required. Installed games remain playable offline. A first 
 | The Village | English demo for Windows x64 |
 | Kepler | Coming soon. You can already add it to your library. |
 
+## Patch notes
+
+Open **Patch notes** for the newest updates first. Choose **The Village**, **Kepler** or **Launcher** to filter them. The Patch notes link beside each release date opens that game’s history. Dates use the publication time from GitHub in your local time zone.
+
+The launcher shows five releases at a time and saves up to 20 per product for offline reading. [Browse the full release archive](https://github.com/Night-Shift-Bros/Launcher/releases) for earlier versions.
+
 ## For studio publishers
 
 Players only need the installer. Publishers use the repository's [PowerShell release tool](Publish.ps1) with GitHub CLI on Windows and write access to this repository. Open a terminal in a trusted checkout of the catalog branch. Keep game builds and signing keys outside the checkout.
 
 For Kepler, run `.\Publish.ps1 -Game kepler -Setup` once. Send only the printed public key to Floveet through the agreed private Issue. Wait for key approval before your first release. Your private key is protected by Windows on this PC.
 
-After approval of the build, use your own version, ZIP path and exact path to the executable inside the ZIP. A nested executable could look like `Kepler/Kepler.exe`.
+Before each release, run `git pull --ff-only origin catalog`. Create a UTF-8 `notes.md` or `notes.txt` outside the checkout. Start with a short heading, then list player-facing changes with a dash per line. Use up to 1,600 bytes and 18 lines. Leave the date and version to the publisher.
 
-```powershell
-.\Publish.ps1 -Game kepler -Version 0.1.0 -Zip D:\Builds\Kepler.zip -Exe Kepler.exe
+Example notes for a game update
+
+```text
+Clearer menus
+- Added a larger text option.
+- Fixed a missing label when returning to the main menu.
 ```
 
-This publishes the ZIP publicly. Include only the files needed to play, including licenses. Use a simple ZIP filename without spaces, under 2 GiB. Never upload secrets, source trees or development folders.
+Have the developer approve the ZIP and notes together. Use the actual new version, paths and executable name. A nested path could look like `Kepler/Kepler.exe`.
 
-The tool verifies the public download before changing the catalog. Check the game in the launcher with **Refresh**. A new version may take a few minutes to appear. If an upload is interrupted, retry with the exact same version and files. If a version conflicts, stop and check the existing release. Keep older releases available.
+```powershell
+.\Publish.ps1 -Game kepler -Version 0.1.0 -Zip D:\Builds\Kepler.zip -Exe Kepler.exe -NotesFile D:\Builds\notes.md
+```
+
+This publishes the ZIP and patch notes publicly on GitHub. The same notes and GitHub publication time appear in the signed catalog. Include only the files needed to play, including licenses. Use a simple ZIP filename without spaces, under 2 GiB. Never upload secrets, source trees or development folders.
+
+The tool verifies the public download before changing the catalog. Check the game in the launcher with **Refresh**. A new version may take a few minutes to appear. If an upload is interrupted, retry with the exact same version, ZIP and notes. If a version conflicts, stop and check the existing release. Keep older releases available.
 
 The launcher, The Village and Kepler each have an independent signed catalog entry. Use the publishing tool for updates so that the latest installer link continues to point to the launcher.
