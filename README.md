@@ -31,7 +31,43 @@ Players only need the installer. Publishers use the repository's [PowerShell rel
 
 For Kepler, run `.\Publish.ps1 -Game kepler -Setup` once. Send only the printed public key to Floveet through the agreed private Issue. Wait for key approval before your first release. Your private key is protected by Windows on this PC.
 
-The first release enables installation and displays the dated notes on the game's library page. For the page itself, send the studio an approved English summary, genre, landscape screenshots and an optional MP4 teaser through the private handoff. These ship in a launcher update for offline use. You can publish a game build before the media is ready.
+Already approved? Keep using the same Windows account and key. Each team can publish its own page and release its game independently. A page may go live before a game is available.
+
+### Publish a game page
+
+From the `catalog` branch, run `git pull --ff-only origin catalog`. On first use, make a dedicated folder outside this checkout and copy [Page.example.json](Page.example.json) into it as `page.json`. Replace the example with your English text in UTF-8. Use one line per field.
+
+| Field | What players see | Maximum characters |
+| --- | --- | --- |
+| `subtitle` | Genre and style | 36 |
+| `description` | Who you play, what you do and what makes it fun | 210 |
+| `facts` | Language, length or other details. Use `""` to omit | 44 |
+
+Optionally put these files beside `page.json`. Include only material approved for public release. Check the media for personal information and embedded metadata.
+
+- `cover.png` or `cover.jpg` supplies the artwork. Use a landscape image with the subject toward the right. Omitting it uses the built-in cover.
+- `shot1.png` through `shot4.png` are ordered gameplay screenshots. JPG also works. Use one file per slot, up to 5 MiB per image, 4,096 pixels per side and 9 megapixels.
+- `trailer.mp4` is optional. Use H.264 and a maximum of 32 MiB.
+
+Preview the text and file list locally. This command uploads nothing.
+
+```powershell
+.\Publish.ps1 -Game kepler -Page D:\KeplerPage
+```
+
+With the game owner's approval, publish the entire page to this **public** repository.
+
+```powershell
+.\Publish.ps1 -Game kepler -Page D:\KeplerPage -PublishPage
+```
+
+Keep your local folder for future edits. Each publication replaces the full page, so keep every screenshot and trailer you still want displayed. Old files remain in public Git history. Repeating an unchanged publication has no effect. If a concurrent update interrupts publication, pull again and check the page before retrying. The Village uses the same commands with `-Game the-village` and its own key.
+
+On Windows, update the launcher to **1.2.2** or later once. Reopen it or choose **Refresh**. Allow a few minutes for GitHub to serve the new files, then select the game in **My Library**. The launcher checks the signature and downloads the media for offline use. A failed transfer keeps the previous complete page. Trailers only play on request. Further page edits need no new installer, game release or version number.
+
+### Publish a Windows build
+
+The first release enables installation and displays dated notes on the library page.
 
 Before each release, run `git pull --ff-only origin catalog`. Create a UTF-8 `notes.md` or `notes.txt` outside the checkout. Start with a short heading, then list player-facing changes with a dash per line. Use up to 1,600 bytes and 18 lines. Leave the date and version to the publisher.
 

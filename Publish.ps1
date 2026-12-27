@@ -4,13 +4,16 @@ param(
  [Parameter(Mandatory)][ValidateSet('kepler','the-village','launcher')][string]$Game,
  [switch]$Setup, [string]$Version, [string]$Zip, [string]$Exe,
  [string]$ApproveKeplerKey, [string]$Stage, [switch]$Placeholder,
- [string]$Installer, [string]$NotesFile, [switch]$Backfill, [string]$PublishedUtc
+ [string]$Installer, [string]$NotesFile, [switch]$Backfill, [string]$PublishedUtc,
+ [string]$Page, [switch]$PublishPage
 )
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 $Game=$Game.ToLowerInvariant()
 $repo='Night-Shift-Bros/Launcher'
 $utf8=[Text.UTF8Encoding]::new($false)
+if($PublishPage -and (!$Page -or $Stage)){throw 'Use -PublishPage with -Page, without -Stage.'}
+if($Page -and ($Game -eq 'launcher' -or $Version -or $Zip -or $Setup -or $ApproveKeplerKey -or $Placeholder -or $Installer -or $Backfill -or $NotesFile -or $Exe -or $PublishedUtc)){throw 'Publish pages separately from builds and keys.'}
 $localMode=!!$Stage
 if($localMode){
  $Stage=[IO.Path]::GetFullPath($Stage)
@@ -197,6 +200,11 @@ function Publish-Binaries([string]$tag,[array]$files){
    if($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $temp).Hash -ne (Get-FileHash -LiteralPath $f.FullName).Hash){throw 'Public download verification failed. Catalog unchanged.'}
   }finally{[IO.File]::Delete($temp)}
  }
+}
+if($Page){
+ . (Join-Path $PSScriptRoot 'GamePage.ps1')
+ Invoke-GamePage
+ return
 }
 $signer=if($Game -eq 'kepler' -and !$Placeholder){'kepler'}else{'studio'}
 $key=Open-StudioKey $signer
